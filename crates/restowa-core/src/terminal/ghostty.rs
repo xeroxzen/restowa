@@ -2,10 +2,8 @@ use crate::error::{CoreError, Result};
 use crate::model::{ProjectGroup, RestoreReport};
 use crate::paths::AppPaths;
 use crate::shell::applescript_escape;
-use crate::terminal::{run_osascript, TerminalBackend};
-use std::io::Write;
+use crate::terminal::{app_installed, restored_report, run_osascript, TerminalBackend};
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone)]
 pub struct GhosttyBackend {
@@ -18,7 +16,7 @@ impl GhosttyBackend {
     }
 
     pub fn app_installed() -> bool {
-        Path::new("/Applications/Ghostty.app").is_dir()
+        app_installed("Ghostty.app")
     }
 
     /// Returns `true` if `~/.config/ghostty/config` explicitly sets
@@ -43,15 +41,14 @@ impl GhosttyBackend {
     }
 
     /// Generate AppleScript using Ghostty's `Ghostty.sdef` primitives:
-    /// one window per `ProjectGroup`, one tab per session inside that window,
-    /// with `initial working directory` and `initial input` terminated by
-    /// `linefeed`.
+    /// one window for the whole restore and one tab per session, with each
+    /// project's tabs adjacent, `initial working directory` and `initial input`
+    /// terminated by `linefeed`.
     pub fn build_applescript(groups: &[ProjectGroup]) -> String {
         let mut script = String::from("tell application \"Ghostty\"\n");
         for (g_idx, group) in groups.iter().enumerate() {
             for (i_idx, item) in group.items.iter().enumerate() {
                 let cfg_var = format!("cfg_{g_idx}_{i_idx}");
-                let win_var = format!("win_{g_idx}");
                 let cwd_esc = applescript_escape(&item.cwd);
                 let cmd_esc = applescript_escape(&item.shell_command);
 
@@ -62,13 +59,13 @@ impl GhosttyBackend {
                 script.push_str(&format!(
                     "    set initial input of {cfg_var} to \"{cmd_esc}\" & linefeed\n"
                 ));
-                if i_idx == 0 {
+                if g_idx == 0 && i_idx == 0 {
                     script.push_str(&format!(
-                        "    set {win_var} to new window with configuration {cfg_var}\n"
+                        "    set win to new window with configuration {cfg_var}\n"
                     ));
                 } else {
                     script.push_str(&format!(
-                        "    new tab in {win_var} with configuration {cfg_var}\n"
+                        "    new tab in win with configuration {cfg_var}\n"
                     ));
                 }
             }
@@ -107,60 +104,10 @@ impl TerminalBackend for GhosttyBackend {
                 name: self.name().to_string(),
             });
         }
-
-        let mut report = RestoreReport {
-            terminal: self.name().to_string(),
-            dry_run: false,
-            ..Default::default()
-        };
-
-        if groups.is_empty() {
-            return Ok(report);
+        if !groups.is_empty() {
+            run_osascript(self.name(), &Self::build_applescript(groups))?;
         }
-
-        let script = Self::build_applescript(groups);
-        let mut child = Command::new("/usr/bin/osascript")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: format!("failed to launch osascript: {e}"),
-            })?;
-
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin
-                .write_all(script.as_bytes())
-                .map_err(|e| CoreError::TerminalFailed {
-                    name: self.name().to_string(),
-                    message: format!("failed writing AppleScript to osascript: {e}"),
-                })?;
-        }
-
-        let output = child
-            .wait_with_output()
-            .map_err(|e| CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: format!("osascript wait failed: {e}"),
-            })?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: if stderr.is_empty() {
-                    format!("osascript exited with status {}", output.status)
-                } else {
-                    stderr
-                },
-            });
-        }
-
-        for group in groups {
-            report.restored.extend(group.items.iter().cloned());
-        }
-        Ok(report)
+        Ok(restored_report(self.name(), groups))
     }
 
     fn focus_tty(&self, tty: &str) -> Result<bool> {
@@ -188,7 +135,7 @@ mod tests {
     }
 
     #[test]
-    fn builds_one_window_per_group_and_tabs_for_extra_sessions() {
+    fn builds_one_window_with_a_tab_per_session() {
         let cmd1 = build_tab_command(
             "/Users/dev/Security Research/proj'1",
             &expand_resume_template("claude --resume {id}", "id-1"),
@@ -247,9 +194,10 @@ mod tests {
 
         let script = GhosttyBackend::build_applescript(&groups);
         assert!(script.contains("tell application \"Ghostty\""));
-        assert!(script.contains("set win_0 to new window with configuration cfg_0_0"));
-        assert!(script.contains("new tab in win_0 with configuration cfg_0_1"));
-        assert!(script.contains("set win_1 to new window with configuration cfg_1_0"));
+        assert_eq!(script.matches("new window").count(), 1);
+        assert!(script.contains("set win to new window with configuration cfg_0_0"));
+        assert!(script.contains("new tab in win with configuration cfg_0_1"));
+        assert!(script.contains("new tab in win with configuration cfg_1_0"));
         // Every initial input ends with & linefeed
         assert_eq!(script.matches("& linefeed").count(), 3);
         // Shell single-quote escape preserved inside AppleScript string
