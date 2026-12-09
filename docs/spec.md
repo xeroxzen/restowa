@@ -183,8 +183,8 @@ Every command supports `--json` for the menu bar app and scripts. Exit codes: 0 
 | Command | What it does |
 | --- | --- |
 | `restowa list [--live \| --last-boot \| --pinned \| --all] [--tool T] [--json]` | Table of sessions: short ID, tool, project (cwd basename), title, status, last seen. Default `--live` |
-| `restowa restore [KEY...] [--last-boot] [--terminal ghostty\|terminal\|iterm] [--dry-run]` | Opens one tab per session. `--dry-run` prints the commands only |
-| `restowa focus KEY` | Bring a running session's tab to the front: reads the process's tty and selects the Ghostty or Terminal.app tab with that tty. Never launches either app |
+| `restowa restore [KEY...] [--last-boot] [--terminal ghostty\|terminal\|iterm\|warp\|wezterm\|kitty\|rex] [--dry-run]` | Opens one tab per session. `--dry-run` prints the commands only |
+| `restowa focus KEY` | Bring a running session's tab to the front: reads the process's tty and selects the Ghostty, Terminal.app, iTerm2, WezTerm or Rex tab with that tty. Never launches a terminal |
 | `restowa scan` | One scan pass (what launchd runs). Silent unless `-v` |
 | `restowa hook claude <session-start\|session-end>` | Reads hook JSON from stdin, upserts the session. Must finish in < 50 ms and always exit 0 so it never blocks Claude Code |
 | `restowa pin KEY` / `unpin KEY` | Always include in restore sets |
@@ -259,7 +259,7 @@ Restore is a pluggable terminal backend; Ghostty is the default, with native App
 pub trait TerminalBackend {
     fn name(&self) -> &'static str;
     fn available(&self) -> bool;
-    /// Open sessions grouped by project; one window per project, one tab per session.
+    /// Open sessions in one window, one tab per session, grouped by project.
     fn open(&self, groups: &[ProjectGroup]) -> Result<RestoreReport>;
 }
 ```
@@ -268,11 +268,15 @@ pub trait TerminalBackend {
 | --- | --- | --- | --- |
 | Ghostty | Native AppleScript (`Ghostty.sdef`: `new surface configuration` with `initial working directory` + `initial input`, `new window`, `new tab in win`) | Yes (verified on 1.4.0) | Default |
 | Terminal.app | AppleScript via `osascript` (`do script` in a new tab) | Yes | Fallback |
-| iTerm2 | AppleScript (`create tab with default profile`, `write text`) | Yes | Fallback |
+| iTerm2 | AppleScript (`create window`/`create tab with default profile`, `write text`); focus by session `tty` | Yes | Supported |
+| Warp | Writes `~/.warp/launch_configurations/restowa-restore.yaml` (JSON, which is valid YAML) and opens `warp://launch/restowa-restore.yaml`. No focus: Warp can't be scripted | Yes (verified on 0.2026.11.04) | Supported |
+| WezTerm | `wezterm cli spawn --new-window`/`--window-id`, then `send-text --no-paste`; launches WezTerm and reuses its first pane if it isn't running; focus via `cli list` `tty_name` + `activate-pane` | Yes | Supported |
+| kitty | Writes a session file to the restowa data folder and runs `open -n -a kitty --args --session <file>`; each tab runs the command in an interactive login shell. No focus: needs remote control, off by default | Yes | Supported |
+| Rex | The `rex` CLI bundled in `Rex.app`: `rex new restowa --window TITLE -c CWD`, then `rex window new -s SESSION`; types each command with `rex send` (stdin) and `send-key enter`, then shows the session with the app's `session.select` action. Focus: each pane's `block call process` pid, its tty from `ps`, then `rex focus` and `session.select` with the window. Never starts Rex to focus. Switching sessions needs Remote Control on in Rex Settings > General; without it, restore still opens the tabs and brings Rex to the front, and focus fails with that hint | Yes (verified on 1.0.1) | Supported |
 
 **Restore behaviour**
 
-1. Group sessions by `cwd`; order groups by most recent activity.
+1. Open one window with a tab per session. Group sessions by `cwd` so a project's tabs sit together; order groups by most recent activity.
 2. Each tab runs `cd <cwd> && <resume command>` inside the user’s login shell, so PATH and nvm/asdf shims load.
 3. Shell-escape every path and ID. Never build commands by naive string concatenation.
 4. Skip sessions that are already live (a matching process exists) and say so.
@@ -320,7 +324,7 @@ restowa/
 │   ├── restowa-core/           # model, registry, migrations, adapters, backends
 │   │   ├── src/registry/
 │   │   ├── src/adapters/       # claude.rs, codex.rs, opencode.rs, antigravity.rs
-│   │   ├── src/terminal/       # ghostty.rs, terminal_app.rs, iterm.rs
+│   │   ├── src/terminal/       # ghostty.rs, terminal_app.rs, iterm.rs, warp.rs, wezterm.rs, kitty.rs, rex.rs
 │   │   └── src/platform/macos/ # libproc, boot ID
 │   └── restowa-cli/            # main.rs, clap commands only
 ├── apps/macos/Restowa/         # SwiftUI menu bar app (SwiftPM + build-app.sh)

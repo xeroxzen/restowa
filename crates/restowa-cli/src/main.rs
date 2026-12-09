@@ -16,7 +16,7 @@ use restowa_core::registry::{resolve_key_in_slice, Registry};
 use restowa_core::restore::{run_restore, RestoreOptions};
 use restowa_core::scanner::{load_merged_sessions, run_scan};
 use restowa_core::shell::shell_escape;
-use restowa_core::terminal::select_backend;
+use restowa_core::terminal::{select_backend, NAMES as TERMINALS};
 use std::io::Read;
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -96,7 +96,7 @@ struct RestoreArgs {
     /// Restore sessions that were live in the previous boot (+ pinned)
     #[arg(long)]
     last_boot: bool,
-    /// Override terminal backend (ghostty, terminal)
+    /// Override terminal backend (ghostty, terminal, iterm, warp, wezterm, kitty, rex)
     #[arg(long)]
     terminal: Option<String>,
     /// Print commands without opening terminal windows or tabs
@@ -169,7 +169,7 @@ enum ConfigAction {
     Edit,
     /// Update config.toml values (used by the menu bar Settings window and scripts)
     Set {
-        /// Default terminal backend (ghostty, terminal)
+        /// Default terminal backend (ghostty, terminal, iterm, warp, wezterm, kitty, rex)
         #[arg(long)]
         terminal: Option<String>,
         /// Background scan interval in seconds (e.g. 60, 120, 300)
@@ -496,7 +496,7 @@ fn cmd_focus(paths: &AppPaths, platform: &dyn Platform, key: &str, json: bool) -
     let tty = platform
         .process_tty(pid as i32)
         .with_context(|| format!("process {pid} has no terminal"))?;
-    for name in ["ghostty", "terminal"] {
+    for name in TERMINALS {
         let backend = select_backend(name, paths)?;
         if !backend.focus_tty(&tty)? {
             continue;
@@ -509,7 +509,7 @@ fn cmd_focus(paths: &AppPaths, platform: &dyn Platform, key: &str, json: bool) -
         }
         return Ok(EXIT_OK);
     }
-    anyhow::bail!("no Ghostty or Terminal.app tab found for {tty}")
+    anyhow::bail!("no terminal tab found for {tty} (Warp and kitty tabs can't be switched to)")
 }
 
 fn resolve_hook_command_bin(explicit: Option<&str>) -> String {
@@ -748,12 +748,13 @@ fn cmd_config(paths: &AppPaths, config: &Config, args: &ConfigArgs, json: bool) 
         }) => {
             let mut updated = config.clone();
             if let Some(term) = terminal {
-                match term.as_str() {
-                    "ghostty" | "terminal" => updated.terminal = term.clone(),
-                    other => anyhow::bail!(
-                        "unsupported terminal '{other}' (expected 'ghostty' or 'terminal')"
-                    ),
+                if !TERMINALS.contains(&term.as_str()) {
+                    anyhow::bail!(
+                        "unsupported terminal '{term}' (expected one of: {})",
+                        TERMINALS.join(", ")
+                    );
                 }
+                updated.terminal = term.clone();
             }
             let interval_changed = if let Some(secs) = scan_interval {
                 if secs < 30 {
