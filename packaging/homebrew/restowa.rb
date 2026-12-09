@@ -1,8 +1,8 @@
 class Restowa < Formula
   desc "Restore AI coding-agent sessions after a macOS restart"
   homepage "https://github.com/xeroxzen/restowa"
-  url "https://github.com/xeroxzen/restowa/releases/download/v0.1.3/restowa-v0.1.3-macos-universal.tar.gz"
-  sha256 "0c1dd617a17644d3e3c97e3d0507543967a0081c10ec7867c9226e828e58c038"
+  url "https://github.com/xeroxzen/restowa/releases/download/v0.1.4/restowa-v0.1.4-macos-universal.tar.gz"
+  sha256 "6735eb908b0ee532c0dd11d3056606a90bcf9cc623ba3c1008f29e2708d3feea"
   license "MIT"
 
   head do
