@@ -3,7 +3,10 @@ import SwiftUI
 
 struct SettingsView: View {
     static let windowID = "settings"
-    static let terminals = [("ghostty", "Ghostty"), ("terminal", "Terminal.app")]
+    static let terminals = [
+        ("ghostty", "Ghostty"), ("terminal", "Terminal.app"), ("iterm", "iTerm2"),
+        ("warp", "Warp"), ("wezterm", "WezTerm"), ("kitty", "kitty"), ("rex", "Rex"),
+    ]
     static let intervals = [(60, "1 minute"), (120, "2 minutes"), (300, "5 minutes")]
 
     let vm: SettingsModel

@@ -1,10 +1,8 @@
 use crate::error::{CoreError, Result};
 use crate::model::{ProjectGroup, RestoreReport};
 use crate::shell::applescript_escape;
-use crate::terminal::{run_osascript, TerminalBackend};
-use std::io::Write;
+use crate::terminal::{restored_report, run_osascript, TerminalBackend};
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TerminalAppBackend;
@@ -15,13 +13,11 @@ impl TerminalAppBackend {
         for (g_idx, group) in groups.iter().enumerate() {
             for (i_idx, item) in group.items.iter().enumerate() {
                 let cmd_esc = applescript_escape(&item.shell_command);
-                if i_idx == 0 {
-                    script.push_str(&format!(
-                        "    set tab_{g_idx}_0 to do script \"{cmd_esc}\"\n"
-                    ));
-                    script.push_str(&format!("    set win_{g_idx} to front window\n"));
+                if g_idx == 0 && i_idx == 0 {
+                    script.push_str(&format!("    do script \"{cmd_esc}\"\n"));
+                    script.push_str("    set win to front window\n");
                 } else {
-                    script.push_str(&format!("    do script \"{cmd_esc}\" in win_{g_idx}\n"));
+                    script.push_str(&format!("    do script \"{cmd_esc}\" in win\n"));
                 }
             }
         }
@@ -66,60 +62,10 @@ impl TerminalBackend for TerminalAppBackend {
                 name: self.name().to_string(),
             });
         }
-
-        let mut report = RestoreReport {
-            terminal: self.name().to_string(),
-            dry_run: false,
-            ..Default::default()
-        };
-
-        if groups.is_empty() {
-            return Ok(report);
+        if !groups.is_empty() {
+            run_osascript(self.name(), &Self::build_applescript(groups))?;
         }
-
-        let script = Self::build_applescript(groups);
-        let mut child = Command::new("/usr/bin/osascript")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: format!("failed to launch osascript: {e}"),
-            })?;
-
-        if let Some(mut stdin) = child.stdin.take() {
-            stdin
-                .write_all(script.as_bytes())
-                .map_err(|e| CoreError::TerminalFailed {
-                    name: self.name().to_string(),
-                    message: format!("failed writing AppleScript to osascript: {e}"),
-                })?;
-        }
-
-        let output = child
-            .wait_with_output()
-            .map_err(|e| CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: format!("osascript wait failed: {e}"),
-            })?;
-
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            return Err(CoreError::TerminalFailed {
-                name: self.name().to_string(),
-                message: if stderr.is_empty() {
-                    format!("osascript exited with status {}", output.status)
-                } else {
-                    stderr
-                },
-            });
-        }
-
-        for group in groups {
-            report.restored.extend(group.items.iter().cloned());
-        }
-        Ok(report)
+        Ok(restored_report(self.name(), groups))
     }
 
     fn focus_tty(&self, tty: &str) -> Result<bool> {

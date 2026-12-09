@@ -126,6 +126,10 @@ impl AppPaths {
         self.home.join(".config/ghostty/config")
     }
 
+    pub fn warp_launch_configs_dir(&self) -> PathBuf {
+        self.home.join(".warp/launch_configurations")
+    }
+
     pub fn launch_agent_plist(&self) -> PathBuf {
         self.home
             .join("Library/LaunchAgents/dev.restowa.scan.plist")

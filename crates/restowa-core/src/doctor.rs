@@ -8,7 +8,7 @@ use crate::platform::Platform;
 use crate::registry::Registry;
 use crate::terminal::ghostty::GhosttyBackend;
 use crate::terminal::terminal_app::TerminalAppBackend;
-use crate::terminal::TerminalBackend;
+use crate::terminal::{select_backend, TerminalBackend};
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -290,6 +290,23 @@ pub fn run_doctor(paths: &AppPaths, platform: &dyn Platform) -> DoctorReport {
             status: CheckStatus::Ok,
             detail: "Terminal.app fallback available".to_string(),
         });
+    }
+
+    for (name, detail) in [
+        ("iterm", "iTerm2 available (first restore prompts for macOS Automation approval)"),
+        ("warp", "Warp available (restore opens a launch configuration; switching to a running tab is not supported)"),
+        ("wezterm", "WezTerm available"),
+        ("kitty", "kitty available (switching to a running tab is not supported)"),
+        ("rex", "Rex available (switching to a session needs Remote Control on in Rex Settings > General)"),
+    ] {
+        let installed = select_backend(name, paths).is_ok_and(|b| b.available());
+        if installed {
+            checks.push(DoctorCheck {
+                name: format!("terminal:{name}"),
+                status: CheckStatus::Ok,
+                detail: detail.to_string(),
+            });
+        }
     }
 
     // 7. Adapter-specific external database schema checks (read-only)
