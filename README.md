@@ -45,7 +45,7 @@ cargo install --path crates/restowa-cli
 | `restowa restore --last-boot` | Reopen everything that was open before the last restart |
 | `restowa restore KEY...` | Reopen specific sessions. Keys accept any unique ID prefix |
 | `restowa restore --dry-run` | Print the commands without opening anything |
-| `restowa focus KEY` | Bring a running session's Ghostty or Terminal.app tab to the front |
+| `restowa focus KEY` | Bring a running session's tab to the front (Ghostty, Terminal.app, iTerm2, WezTerm, Rex) |
 | `restowa pin KEY` / `unpin KEY` | Always include a session in restore sets |
 | `restowa rename KEY "title"` | Set a title (titles default to the first prompt) |
 | `restowa forget KEY` | Hide a session from restowa |
@@ -55,7 +55,7 @@ cargo install --path crates/restowa-cli
 
 Every command takes `--json`.
 
-Restore opens tabs in **Ghostty** (default, needs 1.3+ with `macos-applescript` enabled) or **Terminal.app** (`--terminal terminal`, or `restowa config set --terminal terminal`). The first restore asks for macOS Automation permission.
+Restore opens one window with a tab per session. Supported terminals: **Ghostty** (default, needs 1.3+ with `macos-applescript` enabled), **Terminal.app** (`terminal`), **iTerm2** (`iterm`), **Warp** (`warp`), **WezTerm** (`wezterm`), **kitty** (`kitty`) and **Rex** (`rex`, from Superlogical). Pick one per restore with `--terminal NAME`, or set the default with `restowa config set --terminal NAME` or in the app's Settings. The first restore through Ghostty, Terminal.app or iTerm2 asks for macOS Automation permission. Warp and kitty tabs can't be switched to from the menu bar. Rex restores into a session named `restowa`. To have restore and the menu bar switch Rex to that session, turn on Remote Control in Rex Settings > General.
 
 ## Menu bar app
 
