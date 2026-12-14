@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds build/Restowa.app from the SwiftPM package with the Xcode Command
-# Line Tools alone.
+# Builds a universal (arm64 + x86_64) build/Restowa.app from the SwiftPM
+# package with the Xcode Command Line Tools alone.
 #
 # Signing:
 #   default                  ad-hoc (local use only; Gatekeeper rejects it elsewhere)
@@ -11,8 +11,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-swift build -c release --product Restowa
-bin_dir="$(swift build -c release --show-bin-path)"
+# Own scratch path: single-arch builds in .build write the same product path
+# and would leave a one-arch binary there.
+universal=(-c release --arch arm64 --arch x86_64 --scratch-path .build-universal)
+swift build "${universal[@]}" --product Restowa
+bin_dir="$(swift build "${universal[@]}" --show-bin-path)"
+for arch in arm64 x86_64; do lipo "$bin_dir/Restowa" -verify_arch "$arch"; done
 
 app="build/Restowa.app"
 rm -rf "$app"
