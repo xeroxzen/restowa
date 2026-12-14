@@ -25,4 +25,12 @@ CODESIGN_IDENTITY="Developer ID Application: Name (TEAMID)" apps/macos/Restowa/n
 gh release upload vX.Y.Z apps/macos/Restowa/build/Restowa-X.Y.Z.zip
 ```
 
-Without a certificate, `build-app.sh` signs ad-hoc. That build runs on the machine that built it but Gatekeeper blocks it elsewhere.
+`build-app.sh` builds a universal (arm64 + x86_64) app with the Command Line Tools alone. Without a certificate it signs ad-hoc. That build runs on the machine that built it but Gatekeeper blocks it elsewhere.
+
+### Cask
+
+The cask lives in `xeroxzen/homebrew-tap` as `Casks/restowa.rb`, with a copy in `packaging/homebrew/Casks/restowa.rb`. It depends on the formula, so `brew install --cask xeroxzen/tap/restowa` installs the CLI and the app together. Publish it only with a notarized zip: Homebrew no longer lets users bypass Gatekeeper.
+
+1. After uploading `Restowa-X.Y.Z.zip`, get its checksum: `shasum -a 256 apps/macos/Restowa/build/Restowa-X.Y.Z.zip`.
+2. Set `version` and `sha256` in both cask copies, then commit and push the tap.
+3. Check: `brew update && brew audit --cask --strict --online xeroxzen/tap/restowa && brew install --cask xeroxzen/tap/restowa`.

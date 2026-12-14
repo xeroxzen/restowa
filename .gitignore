@@ -3,4 +3,5 @@
 *.swp
 *.swo
 /apps/macos/Restowa/.build
+/apps/macos/Restowa/.build-universal
 /apps/macos/Restowa/build

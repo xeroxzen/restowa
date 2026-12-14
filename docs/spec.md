@@ -381,7 +381,7 @@ Ship in six phases; each ends with something Andile uses daily, and nothing star
 
 - [ ] Titles from first prompt; pin, rename and forget in CLI and UI *(done in CLI and app; ticks with the Phase 4 UI check)*
 - [x] Homebrew tap `brew install xeroxzen/tap/restowa` *(clean install 2026-11-23; upgrades through v0.1.3 verified)*
-- [ ] Signed and notarised app *(scripts ready: `build-app.sh` with `CODESIGN_IDENTITY`, `notarize.sh`; needs a Developer ID certificate)*
+- [ ] Signed and notarised app *(scripts ready: universal `build-app.sh` with `CODESIGN_IDENTITY`, `notarize.sh`, cask in `packaging/homebrew/Casks`; needs a Developer ID certificate)*
 - [ ] README with a 30-second GIF *(README done; GIF after the Phase 4 UI check)*
 
 ## Risks
